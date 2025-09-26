@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Policy Dashboard | Delhi-NCR Air Quality Monitor</title>
+    <meta name="description" content="Policy dashboard for data-driven air quality interventions and effectiveness tracking in Delhi-NCR">
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Leaflet CSS for maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .card {
+            margin-bottom: 1.5rem;
+            border-radius: 10px;
+        }
+        .navbar-brand {
+            font-size: 1.5rem;
+        }
+        .login-container {
+            max-width: 400px;
+            margin: 100px auto;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        .map-container {
+            height: 400px;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .trend-up {
+            color: #dc3545;
+        }
+        .trend-down {
+            color: #198754;
+        }
+        .trend-stable {
+            color: #ffc107;
+        }
+        .source-hotspot {
+            cursor: pointer;
+        }
+        .complaint-item {
+            border-left: 4px solid #0d6efd;
+            padding-left: 10px;
+            margin-bottom: 10px;
+        }
+        .complaint-resolved {
+            border-left-color: #198754;
+        }
+        .complaint-pending {
+            border-left-color: #ffc107;
+        }
+        .complaint-high {
+            border-left-color: #dc3545;
+        }
+        .policy-card {
+            transition: transform 0.2s;
+        }
+        .policy-card:hover {
+            transform: translateY(-5px);
+        }
+        .effectiveness-meter {
+            height: 10px;
+            border-radius: 5px;
+            background-color: #e9ecef;
+            overflow: hidden;
+        }
+        .effectiveness-fill {
+            height: 100%;
+            border-radius: 5px;
+        }
+        .region-selector {
+            cursor: pointer;
+            padding: 5px 10px;
+            border-radius: 5px;
+            margin: 2px;
+        }
+        .region-selector.active {
+            background-color: #0d6efd;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Modal -->
+    <div id="loginModal" class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="fas fa-lock me-2"></i>Policy Maker Login</h5>
+                </div>
+                <div class="modal-body">
+                    <form id="loginForm">
+                        <div class="mb-3">
+                            <label for="departmentId" class="form-label">Department ID</label>
+                            <input type="text" class="form-control" id="departmentId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Password</label>
+                            <input type="password" class="form-control" id="password" required>
+                        </div>
+                        <div class="mb-3 form-check">
+                            <input type="checkbox" class="form-check-input" id="rememberMe">
+                            <label class="form-check-label" for="rememberMe">Remember me</label>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Login</button>
+                    </form>
+                    <div class="mt-3 text-center">
+                        <small class="text-muted">Authorized personnel only. Unauthorized access is prohibited.</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard (Initially Hidden) -->
+    <div id="dashboard" style="display: none;">
+        <!-- Header -->
+        <nav class="navbar navbar-expand-lg navbar-dark bg-primary sticky-top">
+            <div class="container">
+                <a class="navbar-brand fw-bold" href="index.html">
+                    <i class="fas fa-lungs me-2"></i>AQI Monitor Delhi-NCR
+                </a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="collapse navbar-collapse" id="navbarNav">
+                    <ul class="navbar-nav ms-auto">
+                        <li class="nav-item">
+                            <a class="nav-link" href="index.html">Home</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="citizens.html">Citizens Dashboard</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link active" href="policymakers.html">Policy Dashboard</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" id="logoutBtn"><i class="fas fa-sign-out-alt me-1"></i>Logout</a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <div class="container-fluid py-4">
+            <!-- Header Section -->
+            <div class="row mb-4">
+                <div class="col-12 text-center">
+                    <h1 class="display-5 fw-bold text-primary">Policy Makers Dashboard</h1>
+                    <p class="lead text-muted">Data-driven insights for effective air quality interventions</p>
+                    <small class="text-muted">Last updated: <span id="lastUpdated">Loading...</span> | Auto-refresh every 5 minutes</small>
+                </div>
+            </div>
+
+            <!-- Key Metrics -->
+            <div class="row mb-5">
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-white bg-danger">
+                        <div class="card-body text-center">
+                            <i class="fas fa-exclamation-triangle fa-2x mb-3"></i>
+                            <h5>Critical Stations</h5>
+                            <div class="h3 fw-bold" id="criticalStations">0</div>
+                            <small>AQI > 300</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-white bg-warning">
+                        <div class="card-body text-center">
+                            <i class="fas fa-fire fa-2x mb-3"></i>
+                            <h5>Active Fires</h5>
+                            <div class="h3 fw-bold" id="activeFires">0</div>
+                            <small>Last 24 hours</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-white bg-info">
+                        <div class="card-body text-center">
+                            <i class="fas fa-chart-line fa-2x mb-3"></i>
+                            <h5>Trend</h5>
+                            <div class="h3 fw-bold" id="aqiTrend">--</div>
+                            <small>vs yesterday</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm text-white bg-success">
+                        <div class="card-body text-center">
+                            <i class="fas fa-satellite fa-2x mb-3"></i>
+                            <h5>Monitoring Status</h5>
+                            <div class="h5 fw-bold">ACTIVE</div>
+                            <small>All systems operational</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Regional AQI Overview -->
+            <div class="row mb-5">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                            <h4 class="mb-0"><i class="fas fa-map me-2"></i>Regional AQI Overview</h4>
+                            <div class="btn-group" role="group">
+                                <button type="button" class="btn btn-outline-primary btn-sm active" data-region="all">All Regions</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-region="central">Central Delhi</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-region="west">West Delhi</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-region="east">East Delhi</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-region="gurugram">Gurugram</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm" data-region="noida">Noida</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <div id="regionalMap" class="map-container"></div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="table-responsive">
+                                        <table class="table table-hover">
+                                            <thead>
+                                                <tr>
+                                                    <th>Region</th>
+                                                    <th>AQI</th>
+                                                    <th>Primary Pollutant</th>
+                                                    <th>Trend</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="regionalTable">
+                                                <!-- Regional data will be populated here -->
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Source Contribution Analysis -->
+            <div class="row mb-5">
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light">
+                            <h4 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Pollution Source Contribution</h4>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="sourceChart"></canvas>
+                            <div class="mt-3">
+                                <small class="text-muted">Based on satellite data and ground monitoring</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light">
+                            <h4 class="mb-0"><i class="fas fa-map-marked-alt me-2"></i>Pollution Source Hotspots</h4>
+                        </div>
+                        <div class="card-body">
+                            <div id="hotspotMap" class="map-container"></div>
+                            <div class="mt-3">
+                                <small class="text-muted">Click on source contribution chart to view hotspots</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Intervention Effectiveness -->
+            <div class="row mb-5">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                            <h4 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Intervention Effectiveness</h4>
+                            <div class="btn-group" role="group">
+                                <input type="radio" class="btn-check" name="interventionTimeframe" id="interventionToday" autocomplete="off" checked>
+                                <label class="btn btn-outline-primary btn-sm" for="interventionToday">Recent</label>
+                                <input type="radio" class="btn-check" name="interventionTimeframe" id="interventionMonth" autocomplete="off">
+                                <label class="btn btn-outline-primary btn-sm" for="interventionMonth">Monthly</label>
+                                <input type="radio" class="btn-check" name="interventionTimeframe" id="interventionYear" autocomplete="off">
+                                <label class="btn btn-outline-primary btn-sm" for="interventionYear">Yearly</label>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="interventionChart" height="100"></canvas>
+                            <div class="row mt-4">
+                                <div class="col-md-4">
+                                    <div class="card policy-card border-0 shadow-sm">
+                                        <div class="card-body">
+                                            <h5 class="card-title">Odd-Even Vehicle Scheme</h5>
+                                            <p class="card-text">Implemented Nov 15-30, 2024</p>
+                                            <div class="effectiveness-meter mb-2">
+                                                <div class="effectiveness-fill bg-success" style="width: 65%"></div>
+                                            </div>
+                                            <p class="mb-1"><strong>+12% effectiveness</strong></p>
+                                            <p class="mb-0">AQI reduced by 18 points</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card policy-card border-0 shadow-sm">
+                                        <div class="card-body">
+                                            <h5 class="card-title">Construction Ban</h5>
+                                            <p class="card-text">Implemented during severe AQI days</p>
+                                            <div class="effectiveness-meter mb-2">
+                                                <div class="effectiveness-fill bg-warning" style="width: 30%"></div>
+                                            </div>
+                                            <p class="mb-1"><strong>+5% effectiveness</strong></p>
+                                            <p class="mb-0">Limited impact due to exemptions</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card policy-card border-0 shadow-sm">
+                                        <div class="card-body">
+                                            <h5 class="card-title">Firecracker Ban</h5>
+                                            <p class="card-text">Diwali season enforcement</p>
+                                            <div class="effectiveness-meter mb-2">
+                                                <div class="effectiveness-fill bg-danger" style="width: 15%"></div>
+                                            </div>
+                                            <p class="mb-1"><strong>-8% effectiveness</strong></p>
+                                            <p class="mb-0">Poor compliance in residential areas</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AQI Forecasting & Trends -->
+            <div class="row mb-5">
+                <div class="col-lg-8">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light">
+                            <h4 class="mb-0"><i class="fas fa-chart-line me-2"></i>AQI Forecasting & Trends</h4>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="forecastChart"></canvas>
+                            <div class="row mt-4">
+                                <div class="col-md-4">
+                                    <div class="card border-0 bg-light">
+                                        <div class="card-body text-center">
+                                            <h6>Next 72 hours</h6>
+                                            <div class="h4 text-warning">150-180</div>
+                                            <small>Unhealthy</small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card border-0 bg-light">
+                                        <div class="card-body text-center">
+                                            <h6>Next week</h6>
+                                            <div class="h4 text-info">120-150</div>
+                                            <small>Possible improvement</small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card border-0 bg-light">
+                                        <div class="card-body text-center">
+                                            <h6>Monthly outlook</h6>
+                                            <div class="h4 text-success">100-130</div>
+                                            <small>Gradual improvement</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-4">
+                                <h5>Key Factors</h5>
+                                <div class="row">
+                                    <div class="col-md-4">
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-wind text-success me-2"></i>
+                                            <div>
+                                                <strong>Favorable</strong>
+                                                <p class="mb-0">Increasing wind speed from NW</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-thermometer-half text-warning me-2"></i>
+                                            <div>
+                                                <strong>Neutral</strong>
+                                                <p class="mb-0">Stable temperature patterns</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-exclamation-triangle text-danger me-2"></i>
+                                            <div>
+                                                <strong>Concerning</strong>
+                                                <p class="mb-0">High fire count in neighboring states</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-primary text-white">
+                            <h4 class="mb-0"><i class="fas fa-brain me-2"></i>AI Policy Recommendations</h4>
+                        </div>
+                        <div class="card-body">
+                            <div id="aiRecommendations">
+                                <!-- AI recommendations will be loaded here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Region-wise Policy Recommendations -->
+            <div class="row mb-5">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                            <h4 class="mb-0"><i class="fas fa-map-pin me-2"></i>Region-wise Policy Recommendations</h4>
+                            <div class="d-flex">
+                                <input type="text" class="form-control form-control-sm me-2" id="policySearch" placeholder="Search policies...">
+                                <select class="form-select form-select-sm" id="regionFilter">
+                                    <option value="all">All Regions</option>
+                                    <option value="central">Central Delhi</option>
+                                    <option value="west">West Delhi</option>
+                                    <option value="east">East Delhi</option>
+                                    <option value="gurugram">Gurugram</option>
+                                    <option value="noida">Noida</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row" id="policyRecommendations">
+                                <!-- Policy recommendations will be loaded here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Query Review System -->
+            <div class="row mb-5">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                            <h4 class="mb-0"><i class="fas fa-comments me-2"></i>Query Review System</h4>
+                            <div>
+                                <span class="badge bg-danger me-2">Pending: <span id="pendingCount">0</span></span>
+                                <span class="badge bg-success">Resolved: <span id="resolvedCount">0</span></span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <div id="complaintsList">
+                                        <!-- Complaints will be loaded here -->
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card border-0 bg-light">
+                                        <div class="card-body">
+                                            <h5>Department Actions</h5>
+                                            <div class="mb-3">
+                                                <label for="complaintId" class="form-label">Complaint ID</label>
+                                                <input type="text" class="form-control" id="complaintId" placeholder="Enter CID">
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="actionStatus" class="form-label">Update Status</label>
+                                                <select class="form-select" id="actionStatus">
+                                                    <option value="pending">Pending</option>
+                                                    <option value="in-progress">In Progress</option>
+                                                    <option value="resolved">Resolved</option>
+                                                </select>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="actionNotes" class="form-label">Notes</label>
+                                                <textarea class="form-control" id="actionNotes" rows="3"></textarea>
+                                            </div>
+                                            <button class="btn btn-primary w-100" id="updateComplaint">Update Complaint</button>
+                                            <hr>
+                                            <button class="btn btn-outline-primary w-100" id="sendNotification">Send Notification to Citizen</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monitoring Systems Status -->
+            <div class="row mb-5">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-light">
+                            <h4 class="mb-0"><i class="fas fa-server me-2"></i>Monitoring Systems Status</h4>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <div class="d-flex align-items-center p-3 bg-success bg-opacity-10 rounded">
+                                        <i class="fas fa-satellite fa-2x text-success me-3"></i>
+                                        <div>
+                                            <h6 class="mb-1">NASA MODIS</h6>
+                                            <span class="badge bg-success">Active</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="d-flex align-items-center p-3 bg-success bg-opacity-10 rounded">
+                                        <i class="fas fa-map-marker-alt fa-2x text-success me-3"></i>
+                                        <div>
+                                            <h6 class="mb-1">CPCB Stations</h6>
+                                            <span class="badge bg-success">Online</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="d-flex align-items-center p-3 bg-success bg-opacity-10 rounded">
+                                        <i class="fas fa-cloud fa-2x text-success me-3"></i>
+                                        <div>
+                                            <h6 class="mb-1">Weather Integration</h6>
+                                            <span class="badge bg-success">Synced</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="bg-dark text-white py-4">
+            <div class="container">
+                <div class="row">
+                    <div class="col-md-6">
+                        <h5><i class="fas fa-lungs me-2"></i>AQI Monitor Delhi-NCR</h5>
+                        <p class="mb-0">AI-powered air quality monitoring for cleaner cities</p>
+                    </div>
+                    <div class="col-md-6 text-md-end">
+                        <p class="mb-0">Built for Smart India Hackathon 2025</p>
+                        <small class="text-muted">Data sources: NASA FIRMS, OpenWeather, AQICN</small>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Leaflet JS for maps -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Custom JS -->
+    <script>
+        // API Configuration
+        const API_KEYS = {
+            nasaFirms: '558a917aac444e7134423ea7e1c58791',
+            openWeather: '5abdf3419f06bbac859d61943f4aff7c',
+            aqicn: '8fd33513cb7c5bd7a8b957ffa407c0d1805abf08'
+        };
+
+        // Global variables
+        let regionalMap, hotspotMap;
+        let currentSource = '';
+        let refreshInterval;
+
+        // Mock data for demonstration (in a real app, this would come from APIs)
+        const mockData = {
+            regionalAQI: [
+                { region: 'Central Delhi', aqi: 168, pollutant: 'PM2.5', trend: 'increasing', sources: { vehicular: 35, industrial: 25, construction: 15, stubble: 10, other: 15 } },
+                { region: 'West Delhi', aqi: 152, pollutant: 'PM2.5', trend: 'decreasing', sources: { vehicular: 25, industrial: 42, construction: 10, stubble: 8, other: 15 } },
+                { region: 'East Delhi', aqi: 174, pollutant: 'PM10', trend: 'increasing', sources: { vehicular: 20, industrial: 15, construction: 38, stubble: 12, other: 15 } },
+                { region: 'Gurugram', aqi: 162, pollutant: 'PM2.5', trend: 'stable', sources: { vehicular: 45, industrial: 20, construction: 15, stubble: 5, other: 15 } },
+                { region: 'Noida', aqi: 158, pollutant: 'PM2.5', trend: 'decreasing', sources: { vehicular: 30, industrial: 25, construction: 20, stubble: 10, other: 15 } }
+            ],
+            sourceHotspots: {
+                vehicular: [
+                    { name: 'Central Delhi Corridors', lat: 28.6139, lng: 77.2090, intensity: 'High' },
+                    { name: 'Gurugram Expressway', lat: 28.4595, lng: 77.0266, intensity: 'High' }
+                ],
+                industrial: [
+                    { name: 'West Delhi Clusters', lat: 28.6562, lng: 77.1000, intensity: 'High' },
+                    { name: 'Noida Industrial Area', lat: 28.5355, lng: 77.3910, intensity: 'Medium' }
+                ],
+                construction: [
+                    { name: 'East Delhi Projects', lat: 28.6219, lng: 77.3000, intensity: 'High' },
+                    { name: 'Dwarka Expansion', lat: 28.5848, lng: 77.0489, intensity: 'Medium' }
+                ],
+                stubble: [
+                    { name: 'Punjab Districts', lat: 30.9000, lng: 75.8000, intensity: 'High' },
+                    { name: 'Haryana Border Areas', lat: 29.0000, lng: 76.5000, intensity: 'Medium' }
+                ]
+            },
+            complaints: [
+                { id: 'CID001', region: 'Central Delhi', department: 'Transport', issue: 'Traffic congestion leading to high pollution', status: 'pending', date: '2024-12-01' },
+                { id: 'CID002', region: 'West Delhi', department: 'Industry', issue: 'Industrial emissions exceed limits', status: 'in-progress', date: '2024-11-28' },
+                { id: 'CID003', region: 'East Delhi', department: 'Construction', issue: 'Dust from construction sites', status: 'resolved', date: '2024-11-25' },
+                { id: 'CID004', region: 'Gurugram', department: 'Transport', issue: 'Vehicle pollution during peak hours', status: 'pending', date: '2024-12-02' },
+                { id: 'CID005', region: 'Noida', department: 'Environment', issue: 'Waste burning in residential areas', status: 'in-progress', date: '2024-11-30' }
+            ],
+            policies: [
+                { name: 'Odd-Even Vehicle Scheme', region: 'Central Delhi', status: 'Active', effectiveness: 12, impact: 'AQI reduced by 18 points' },
+                { name: 'Construction Ban', region: 'East Delhi', status: 'Seasonal', effectiveness: 5, impact: 'Limited impact due to exemptions' },
+                { name: 'Industrial Emission Controls', region: 'West Delhi', status: 'Active', effectiveness: 15, impact: 'PM2.5 reduced by 22%' },
+                { name: 'Green Cover Expansion', region: 'Gurugram', status: 'Ongoing', effectiveness: 8, impact: 'Gradual improvement in air quality' },
+                { name: 'Public Transport Incentives', region: 'Noida', status: 'Planned', effectiveness: 0, impact: 'Expected to reduce vehicular pollution' }
+            ]
+        };
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            // Show login modal first
+            const loginModal = new bootstrap.Modal(document.getElementById('loginModal'));
+            loginModal.show();
+
+            // Set up login form handler
+            document.getElementById('loginForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                const departmentId = document.getElementById('departmentId').value;
+                const password = document.getElementById('password').value;
+                
+                // Simple authentication (in real app, this would be server-side)
+                if (departmentId && password) {
+                    loginModal.hide();
+                    document.getElementById('dashboard').style.display = 'block';
+                    initializeDashboard();
+                } else {
+                    alert('Please enter valid credentials');
+                }
+            });
+
+            // Set up logout button
+            document.getElementById('logoutBtn').addEventListener('click', function() {
+                document.getElementById('dashboard').style.display = 'none';
+                loginModal.show();
+                clearInterval(refreshInterval);
+            });
+        });
+
+        // Initialize dashboard components
+        function initializeDashboard() {
+            // Initialize maps
+            initializeRegionalMap();
+            initializeHotspotMap();
+            
+            // Load initial data
+            updateDashboardData();
+            
+            // Set up auto-refresh every 5 minutes
+            refreshInterval = setInterval(updateDashboardData, 300000);
+            
+            // Set up event listeners
+            setupEventListeners();
+        }
+
+        // Initialize regional map
+        function initializeRegionalMap() {
+            regionalMap = L.map('regionalMap').setView([28.6139, 77.2090], 10);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(regionalMap);
+            
+            // Add markers for each region
+            mockData.regionalAQI.forEach(region => {
+                const lat = region.region === 'Central Delhi' ? 28.6139 :
+                           region.region === 'West Delhi' ? 28.6562 :
+                           region.region === 'East Delhi' ? 28.6219 :
+                           region.region === 'Gurugram' ? 28.4595 : 28.5355;
+                           
+                const lng = region.region === 'Central Delhi' ? 77.2090 :
+                           region.region === 'West Delhi' ? 77.1000 :
+                           region.region === 'East Delhi' ? 77.3000 :
+                           region.region === 'Gurugram' ? 77.0266 : 77.3910;
+                
+                const aqiColor = region.aqi <= 50 ? 'green' :
+                               region.aqi <= 100 ? 'yellow' :
+                               region.aqi <= 150 ? 'orange' :
+                               region.aqi <= 200 ? 'red' : 'purple';
+                               
+                const marker = L.circleMarker([lat, lng], {
+                    color: aqiColor,
+                    fillColor: aqiColor,
+                    fillOpacity: 0.7,
+                    radius: 15
+                }).addTo(regionalMap);
+                
+                marker.bindPopup(`
+                    <strong>${region.region}</strong><br>
+                    AQI: ${region.aqi}<br>
+                    Primary Pollutant: ${region.pollutant}<br>
+                    Trend: ${region.trend}
+                `);
+            });
+        }
+
+        // Initialize hotspot map
+        function initializeHotspotMap() {
+            hotspotMap = L.map('hotspotMap').setView([28.6139, 77.2090], 7);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(hotspotMap);
+        }
+
+        // Update hotspot map based on selected source
+        function updateHotspotMap(source) {
+            hotspotMap.eachLayer(layer => {
+                if (layer instanceof L.CircleMarker) {
+                    hotspotMap.removeLayer(layer);
+                }
+            });
+            
+            if (mockData.sourceHotspots[source]) {
+                mockData.sourceHotspots[source].forEach(hotspot => {
+                    const color = hotspot.intensity === 'High' ? 'red' : 
+                                 hotspot.intensity === 'Medium' ? 'orange' : 'yellow';
+                                 
+                    L.circleMarker([hotspot.lat, hotspot.lng], {
+                        color: color,
+                        fillColor: color,
+                        fillOpacity: 0.7,
+                        radius: 10
+                    }).addTo(hotspotMap).bindPopup(`
+                        <strong>${hotspot.name}</strong><br>
+                        Source: ${source}<br>
+                        Intensity: ${hotspot.intensity}
+                    `);
+                });
+                
+                // Adjust map view to show all hotspots
+                const group = new L.featureGroup(mockData.sourceHotspots[source].map(h => 
+                    L.marker([h.lat, h.lng])
+                ));
+                hotspotMap.fitBounds(group.getBounds().pad(0.1));
+            }
+        }
+
+        // Set up event listeners
+        function setupEventListeners() {
+            // Region selector buttons
+            document.querySelectorAll('[data-region]').forEach(button => {
+                button.addEventListener('click', function() {
+                    document.querySelectorAll('[data-region]').forEach(btn => {
+                        btn.classList.remove('active');
+                    });
+                    this.classList.add('active');
+                    
+                    const region = this.getAttribute('data-region');
+                    filterRegionalData(region);
+                });
+            });
+            
+            // Policy search
+            document.getElementById('policySearch').addEventListener('input', function() {
+                filterPolicies(this.value, document.getElementById('regionFilter').value);
+            });
+            
+            // Region filter for policies
+            document.getElementById('regionFilter').addEventListener('change', function() {
+                filterPolicies(document.getElementById('policySearch').value, this.value);
+            });
+            
+            // Update complaint button
+            document.getElementById('updateComplaint').addEventListener('click', function() {
+                const complaintId = document.getElementById('complaintId').value;
+                const status = document.getElementById('actionStatus').value;
+                const notes = document.getElementById('actionNotes').value;
+                
+                if (complaintId) {
+                    updateComplaintStatus(complaintId, status, notes);
+                } else {
+                    alert('Please enter a Complaint ID');
+                }
+            });
+            
+            // Send notification button
+            document.getElementById('sendNotification').addEventListener('click', function() {
+                const complaintId = document.getElementById('complaintId').value;
+                if (complaintId) {
+                    alert(`Notification sent to citizen for complaint ${complaintId}`);
+                } else {
+                    alert('Please enter a Complaint ID');
+                }
+            });
+        }
+
+        // Update all dashboard data
+        function updateDashboardData() {
+            updateKeyMetrics();
+            updateRegionalData();
+            updateSourceChart();
+            updateInterventionChart();
+            updateForecastChart();
+            updateAIRecommendations();
+            updatePolicyRecommendations();
+            updateComplaintsList();
+            updateLastUpdated();
+        }
+
+        // Update key metrics
+        function updateKeyMetrics() {
+            // In a real app, these would come from APIs
+            document.getElementById('criticalStations').textContent = '3';
+            document.getElementById('activeFires').textContent = '24';
+            document.getElementById('aqiTrend').textContent = '+5%';
+            document.getElementById('aqiTrend').className = 'h3 fw-bold trend-up';
+        }
+
+        // Update regional data
+        function updateRegionalData() {
+            const tableBody = document.getElementById('regionalTable');
+            tableBody.innerHTML = '';
+            
+            mockData.regionalAQI.forEach(region => {
+                const trendIcon = region.trend === 'increasing' ? 'fa-arrow-up trend-up' :
+                                region.trend === 'decreasing' ? 'fa-arrow-down trend-down' : 
+                                'fa-minus trend-stable';
+                                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${region.region}</td>
+                    <td>${region.aqi}</td>
+                    <td>${region.pollutant}</td>
+                    <td><i class="fas ${trendIcon}"></i> ${region.trend}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        // Filter regional data by region
+        function filterRegionalData(region) {
+            if (region === 'all') {
+                updateRegionalData();
+                return;
+            }
+            
+            const tableBody = document.getElementById('regionalTable');
+            tableBody.innerHTML = '';
+            
+            const filteredRegion = mockData.regionalAQI.find(r => 
+                r.region.toLowerCase().includes(region)
+            );
+            
+            if (filteredRegion) {
+                const trendIcon = filteredRegion.trend === 'increasing' ? 'fa-arrow-up trend-up' :
+                                filteredRegion.trend === 'decreasing' ? 'fa-arrow-down trend-down' : 
+                                'fa-minus trend-stable';
+                                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${filteredRegion.region}</td>
+                    <td>${filteredRegion.aqi}</td>
+                    <td>${filteredRegion.pollutant}</td>
+                    <td><i class="fas ${trendIcon}"></i> ${filteredRegion.trend}</td>
+                `;
+                tableBody.appendChild(row);
+            }
+        }
+
+        // Update source contribution chart
+        function updateSourceChart() {
+            const ctx = document.getElementById('sourceChart').getContext('2d');
+            
+            // Use average source contributions across all regions
+            const sources = ['vehicular', 'industrial', 'construction', 'stubble', 'other'];
+            const avgContributions = sources.map(source => {
+                const sum = mockData.regionalAQI.reduce((acc, region) => acc + region.sources[source], 0);
+                return sum / mockData.regionalAQI.length;
+            });
+            
+            if (window.sourceChartInstance) {
+                window.sourceChartInstance.destroy();
+            }
+            
+            window.sourceChartInstance = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['Vehicular', 'Industrial', 'Construction', 'Stubble Burning', 'Other'],
+                    datasets: [{
+                        data: avgContributions,
+                        backgroundColor: [
+                            '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    onClick: (evt, elements) => {
+                        if (elements.length > 0) {
+                            const index = elements[0].index;
+                            const sources = ['vehicular', 'industrial', 'construction', 'stubble'];
+                            if (index < sources.length) {
+                                currentSource = sources[index];
+                                updateHotspotMap(currentSource);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Update intervention effectiveness chart
+        function updateInterventionChart() {
+            const ctx = document.getElementById('interventionChart').getContext('2d');
+            
+            if (window.interventionChartInstance) {
+                window.interventionChartInstance.destroy();
+            }
+            
+            window.interventionChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Odd-Even', 'Construction Ban', 'Firecracker Ban', 'Industrial Controls', 'Green Cover'],
+                    datasets: [{
+                        label: 'Effectiveness (%)',
+                        data: [12, 5, -8, 15, 8],
+                        backgroundColor: [
+                            'rgba(75, 192, 192, 0.7)',
+                            'rgba(255, 206, 86, 0.7)',
+                            'rgba(255, 99, 132, 0.7)',
+                            'rgba(54, 162, 235, 0.7)',
+                            'rgba(153, 102, 255, 0.7)'
+                        ],
+                        borderColor: [
+                            'rgba(75, 192, 192, 1)',
+                            'rgba(255, 206, 86, 1)',
+                            'rgba(255, 99, 132, 1)',
+                            'rgba(54, 162, 235, 1)',
+                            'rgba(153, 102, 255, 1)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Effectiveness (%)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Update forecast chart
+        function updateForecastChart() {
+            const ctx = document.getElementById('forecastChart').getContext('2d');
+            
+            if (window.forecastChartInstance) {
+                window.forecastChartInstance.destroy();
+            }
+            
+            // Mock forecast data
+            const labels = ['Today', 'Tomorrow', 'Day 3', 'Day 4', 'Day 5', 'Day 6', 'Day 7'];
+            const data = [168, 172, 165, 158, 152, 148, 142];
+            
+            window.forecastChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'AQI Forecast',
+                        data: data,
+                        borderColor: 'rgba(75, 192, 192, 1)',
+                        backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: 'AQI'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Update AI recommendations
+        function updateAIRecommendations() {
+            const container = document.getElementById('aiRecommendations');
+            container.innerHTML = '';
+            
+            const recommendations = [
+                { priority: 'high', text: 'Implement stricter vehicle emission checks in Central Delhi' },
+                { priority: 'medium', text: 'Coordinate with neighboring states on stubble burning management' },
+                { priority: 'high', text: 'Enhance construction site dust control measures in East Delhi' },
+                { priority: 'low', text: 'Promote public awareness campaigns during high pollution days' }
+            ];
+            
+            recommendations.forEach(rec => {
+                const priorityClass = rec.priority === 'high' ? 'danger' : 
+                                    rec.priority === 'medium' ? 'warning' : 'info';
+                
+                const div = document.createElement('div');
+                div.className = `alert alert-${priorityClass} d-flex align-items-center`;
+                div.innerHTML = `
+                    <i class="fas fa-${rec.priority === 'high' ? 'exclamation-triangle' : 
+                                      rec.priority === 'medium' ? 'info-circle' : 'lightbulb'} me-2"></i>
+                    <span>${rec.text}</span>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Update policy recommendations
+        function updatePolicyRecommendations() {
+            const container = document.getElementById('policyRecommendations');
+            container.innerHTML = '';
+            
+            mockData.policies.forEach(policy => {
+                const col = document.createElement('div');
+                col.className = 'col-md-6 col-lg-4 mb-3';
+                
+                const effectivenessClass = policy.effectiveness > 10 ? 'success' :
+                                         policy.effectiveness > 0 ? 'warning' : 'danger';
+                
+                col.innerHTML = `
+                    <div class="card policy-card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="card-title">${policy.name}</h5>
+                                <span class="badge bg-${policy.status === 'Active' ? 'success' : 
+                                                       policy.status === 'Planned' ? 'info' : 'warning'}">
+                                    ${policy.status}
+                                </span>
+                            </div>
+                            <p class="card-text"><strong>Region:</strong> ${policy.region}</p>
+                            <div class="effectiveness-meter mb-2">
+                                <div class="effectiveness-fill bg-${effectivenessClass}" 
+                                     style="width: ${Math.abs(policy.effectiveness) * 5}%"></div>
+                            </div>
+                            <p class="mb-0"><strong>${policy.effectiveness >= 0 ? '+' : ''}${policy.effectiveness}% effectiveness</strong></p>
+                            <p class="mb-0 small text-muted">${policy.impact}</p>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(col);
+            });
+        }
+
+        // Filter policies by search term and region
+        function filterPolicies(searchTerm, regionFilter) {
+            const container = document.getElementById('policyRecommendations');
+            container.innerHTML = '';
+            
+            const filteredPolicies = mockData.policies.filter(policy => {
+                const matchesSearch = policy.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                                    policy.impact.toLowerCase().includes(searchTerm.toLowerCase());
+                const matchesRegion = regionFilter === 'all' || 
+                                     policy.region.toLowerCase().includes(regionFilter);
+                
+                return matchesSearch && matchesRegion;
+            });
+            
+            filteredPolicies.forEach(policy => {
+                const col = document.createElement('div');
+                col.className = 'col-md-6 col-lg-4 mb-3';
+                
+                const effectivenessClass = policy.effectiveness > 10 ? 'success' :
+                                         policy.effectiveness > 0 ? 'warning' : 'danger';
+                
+                col.innerHTML = `
+                    <div class="card policy-card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="card-title">${policy.name}</h5>
+                                <span class="badge bg-${policy.status === 'Active' ? 'success' : 
+                                                       policy.status === 'Planned' ? 'info' : 'warning'}">
+                                    ${policy.status}
+                                </span>
+                            </div>
+                            <p class="card-text"><strong>Region:</strong> ${policy.region}</p>
+                            <div class="effectiveness-meter mb-2">
+                                <div class="effectiveness-fill bg-${effectivenessClass}" 
+                                     style="width: ${Math.abs(policy.effectiveness) * 5}%"></div>
+                            </div>
+                            <p class="mb-0"><strong>${policy.effectiveness >= 0 ? '+' : ''}${policy.effectiveness}% effectiveness</strong></p>
+                            <p class="mb-0 small text-muted">${policy.impact}</p>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(col);
+            });
+        }
+
+        // Update complaints list
+        function updateComplaintsList() {
+            const container = document.getElementById('complaintsList');
+            container.innerHTML = '';
+            
+            let pendingCount = 0;
+            let resolvedCount = 0;
+            
+            mockData.complaints.forEach(complaint => {
+                if (complaint.status === 'pending') pendingCount++;
+                if (complaint.status === 'resolved') resolvedCount++;
+                
+                const statusClass = complaint.status === 'resolved' ? 'complaint-resolved' :
+                                  complaint.status === 'pending' ? 'complaint-pending' : '';
+                
+                const priorityClass = complaint.region === 'Central Delhi' || complaint.region === 'East Delhi' ? 
+                                    'complaint-high' : '';
+                
+                const div = document.createElement('div');
+                div.className = `complaint-item ${statusClass} ${priorityClass}`;
+                div.innerHTML = `
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <h6>${complaint.issue}</h6>
+                            <p class="mb-1"><strong>CID:</strong> ${complaint.id} | <strong>Region:</strong> ${complaint.region} | <strong>Department:</strong> ${complaint.department}</p>
+                            <small class="text-muted">Submitted: ${complaint.date}</small>
+                        </div>
+                        <span class="badge bg-${complaint.status === 'resolved' ? 'success' : 
+                                              complaint.status === 'in-progress' ? 'warning' : 'danger'}">
+                            ${complaint.status}
+                        </span>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+            
+            document.getElementById('pendingCount').textContent = pendingCount;
+            document.getElementById('resolvedCount').textContent = resolvedCount;
+        }
+
+        // Update complaint status
+        function updateComplaintStatus(complaintId, status, notes) {
+            const complaint = mockData.complaints.find(c => c.id === complaintId);
+            if (complaint) {
+                complaint.status = status;
+                // In a real app, you would save this to a database
+                updateComplaintsList();
+                alert(`Complaint ${complaintId} status updated to ${status}`);
+            } else {
+                alert('Complaint ID not found');
+            }
+        }
+
+        // Update last updated timestamp
+        function updateLastUpdated() {
+            const now = new Date();
+            document.getElementById('lastUpdated').textContent = now.toLocaleString();
+        }
+
+        // Simulate API calls (in a real app, these would be actual API calls)
+        function fetchAQIData() {
+            // This would make actual API calls to AQICN, OpenWeather, etc.
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    resolve({ success: true, data: {} });
+                }, 1000);
+            });
+        }
+
+        function fetchFireData() {
+            // This would make actual API calls to NASA FIRMS
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    resolve({ success: true, data: {} });
+                }, 1000);
+            });
+        }
+    </script>
+</body>
+</html>
